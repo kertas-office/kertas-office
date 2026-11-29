@@ -4,7 +4,7 @@
 <!-- nav: compatibility -->
 
 <section class="page-head wrap-narrow">
-  <div class="meta">Checked against <span data-release-version>v1.3.0</span> · Updated with every release</div>
+  <div class="meta">Checked against <span data-release-version>v1.4.0</span> · Updated with every release</div>
   <h1>Compatibility</h1>
   <p class="lead">What survives a round trip between Kertas and Microsoft Office, what is partial, and what is not built yet. Saved files are checked by reopening them in independent tools before each release.</p>
   <div class="legend">
@@ -26,7 +26,6 @@
     <div><span>Shapes with text wrap</span><span><span class="st good">Works well</span></span><span></span></div>
     <div><span>Floating text boxes</span><span><span class="st part">Partial</span></span><span>Kept when saved; their position inside Kertas can differ slightly from Word.</span></div>
     <div><span>Older formats (.doc, .rtf, .odt)</span><span><span class="st part">Partial</span></span><span>Open for editing and save as .docx. Full .doc formatting needs LibreOffice installed.</span></div>
-    <div><span>Presentations (.pptx)</span><span><span class="st none">Not yet</span></span><span>Out of scope. Kertas focuses on documents, spreadsheets and PDFs.</span></div>
   </div>
 </section>
 
@@ -45,6 +44,18 @@
     <div><span>CSV</span><span><span class="st good">Works well</span></span><span>Opens and saves comma-separated files; saved as UTF-8, which Excel reads correctly.</span></div>
     <div><span>Older formats (.xls, .ods)</span><span><span class="st part">Partial</span></span><span>Open for editing and save as .xlsx.</span></div>
     <div><span>Macros (VBA)</span><span><span class="st none">Not yet</span></span><span>Macros do not run in Kertas.</span></div>
+  </div>
+</section>
+
+<section class="section-sm wrap-narrow" style="padding-top:56px">
+  <div class="compat-head"><span class="app-icon" style="background:var(--slides)">S</span><h2>Slides and .pptx</h2></div>
+  <div class="compat">
+    <div><span>Text, shapes, pictures and tables</span><span><span class="st good">Works well</span></span><span></span></div>
+    <div><span>Charts</span><span><span class="st good">Works well</span></span><span>Saved as real PowerPoint charts you can keep editing.</span></div>
+    <div><span>Speaker notes and slide show</span><span><span class="st good">Works well</span></span><span>Including presenter view.</span></div>
+    <div><span>Fonts embedded in a presentation</span><span><span class="st good">Works well</span></span><span>Used for display and kept when saved.</span></div>
+    <div><span>Transitions and animations</span><span><span class="st part">Partial</span></span><span>Common effects play; others are kept when saved.</span></div>
+    <div><span>Older formats (.ppt, .odp)</span><span><span class="st part">Partial</span></span><span>Open for editing and save as .pptx.</span></div>
   </div>
 </section>
 
