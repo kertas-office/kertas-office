@@ -17,6 +17,8 @@
   --writer: #2f6fed;
   --sheets: #1f9d55;
   --pdf: #e5483d;
+  --slides: #ea580c;
+  --convert: #0d9488;
   --good-bg: #e8f6ee; --good: #156b3b;
   --part-bg: #fff3dc; --part: #7a4a00;
   --none-bg: #eef0f3;
@@ -104,7 +106,7 @@ p { margin: 0; }
 .float-card { position: absolute; background: #fff; border-radius: 12px; border: 1px solid #dfe3ea; box-shadow: 0 18px 44px rgba(17, 22, 31, .16); padding: 14px; text-align: left; font-size: 13px; }
 .float-card .t { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .badge { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; color: #fff; font-size: 11px; font-weight: 700; flex: none; }
-.b-w { background: var(--writer); } .b-s { background: var(--sheets); } .b-p { background: var(--pdf); }
+.b-w { background: var(--writer); } .b-s { background: var(--sheets); } .b-p { background: var(--pdf); } .b-l { background: var(--slides); } .b-c { background: var(--convert); }
 .ok-row { margin-top: 12px; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; background: #edf8f1; color: var(--good); font-weight: 600; }
 
 /* Trust strip */
@@ -119,24 +121,24 @@ p { margin: 0; }
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 .grid-2 > *, .grid-3 > *, .story > *, .roadmap > *, .topics > * { min-width: 0; }
 .app-card { border-radius: var(--radius); padding: 32px; display: flex; flex-direction: column; gap: 14px; }
-.app-card.w { background: #f4f7fe; } .app-card.s { background: #f1f9f4; } .app-card.p { background: #fdf3f2; }
+.app-card.w { background: #f4f7fe; } .app-card.s { background: #f1f9f4; } .app-card.p { background: #fdf3f2; } .app-card.l { background: #fff5ee; } .app-card.c { background: #effaf8; }
 .app-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; color: #fff; font-family: var(--display); font-weight: 800; font-size: 22px; }
 .app-card h3 { margin-top: 8px; font-weight: 700; font-size: 26px; }
 .app-card p { color: var(--body); line-height: 25px; }
 .plus-list { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 15px; color: #2b3242; }
 .plus-list li { display: flex; gap: 10px; }
 .plus-list li::before { content: '+'; font-weight: 700; color: var(--c, var(--brand)); }
-.app-card.w .plus-list { --c: var(--writer); } .app-card.s .plus-list { --c: var(--sheets); } .app-card.p .plus-list { --c: #d03a30; }
+.app-card.w .plus-list { --c: var(--writer); } .app-card.s .plus-list { --c: var(--sheets); } .app-card.p .plus-list { --c: #d03a30; } .app-card.l .plus-list { --c: #c2410c; } .app-card.c .plus-list { --c: #0f766e; }
 
 /* New in this release */
 .new-grid { margin-top: 52px; }
 .new-card { border-radius: var(--radius); padding: 14px 14px 30px; display: flex; flex-direction: column; gap: 12px; }
-.new-card.w { background: #f4f7fe; } .new-card.s { background: #f1f9f4; } .new-card.p { background: #fdf3f2; }
+.new-card.w { background: #f4f7fe; } .new-card.s { background: #f1f9f4; } .new-card.p { background: #fdf3f2; } .new-card.l { background: #fff5ee; } .new-card.c { background: #effaf8; }
 .new-shot { margin: 0 0 8px; border-radius: 10px; box-shadow: 0 14px 34px rgba(17, 22, 31, .12), 0 2px 6px rgba(17, 22, 31, .05); }
 .new-shot img { aspect-ratio: 16 / 10; }
 .new-tag { display: inline-flex; align-items: center; gap: 8px; margin: 0 16px; font-size: 14px; font-weight: 600; color: var(--c); }
 .new-tag .badge { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--c); color: #fff; font-size: 12px; font-weight: 700; }
-.new-card.w .new-tag { --c: var(--writer); } .new-card.s .new-tag { --c: #15803d; } .new-card.p .new-tag { --c: #c2352b; }
+.new-card.w .new-tag { --c: var(--writer); } .new-card.s .new-tag { --c: #15803d; } .new-card.p .new-tag { --c: #c2352b; } .new-card.l .new-tag { --c: #c2410c; } .new-card.c .new-tag { --c: #0f766e; }
 .new-card h3 { margin: 0 16px; font-weight: 700; font-size: 22px; line-height: 1.25; }
 .new-card p { margin: 0 16px; color: var(--body); line-height: 25px; }
 .new-more { list-style: none; margin: 28px auto 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
