@@ -1,6 +1,6 @@
 // Website screenshots of the editors, light and dark: node scripts/site-shots/shots.mjs <samples-dir> <out-dir>
 // Opens each sample in the desktop app (built, with the editors built), and writes
-// writer/sheets/pdf .webp at 2000x1250 plus -sm (1000x625), and -dark versions.
+// writer/sheets/pdf/slides/convert .webp at 2000x1250 plus -sm (1000x625), -dark versions, and home.
 // The editors are views laid over the Kertas window, so each picture is the window with
 // the editor's own capture placed where the editor sits.
 import { _electron } from 'playwright';
@@ -72,12 +72,31 @@ await app.evaluate(async ({ webContents }) => {
 });
 await sleep(1500);
 await capture('pdf');
+// Slides
+await open(path.join(src, 'Pitch deck 2027.pptx'));
+await sleep(8000);
+await capture('slides');
+// Convert, with three files waiting
+await k.evaluate(() => window.__kertas.openTab('convert'));
+await sleep(1500);
+await app.evaluate(({ dialog }, files) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files }); },
+  ['Annual report 2025.pdf', 'Household budget 2026.xlsx', 'Holiday photo.jpg'].map((f) => path.join(src, f)));
+await k.locator('.cv [data-act="pick"]:visible').first().click();
+await sleep(2500);
+await capture('convert');
+// Home, with the recent files
+await k.locator('#tabs .tab').first().click();
+await k.getByRole('button', { name: 'Not now' }).click().catch(() => {}); // the default-app banner
+await k.evaluate(() => document.querySelectorAll('*').forEach((e) => { if (e.scrollTop) e.scrollTop = 0; }));
+await k.mouse.move(2, 700);
+await sleep(1500);
+await capture('home');
 
 // dark: each tab again
 await k.evaluate(() => window.__kertas.applyTheme(true));
 await sleep(1500);
 const tabIds = await k.evaluate(() => [...window.__kertas.tabs.values()].map((t) => t.id));
-for (const [i, name] of ['writer', 'sheets', 'pdf'].entries()) {
+for (const [i, name] of ['writer', 'sheets', 'pdf', 'slides', 'convert'].entries()) {
   await k.evaluate((id) => window.__kertas.activate(id), tabIds[i]);
   await sleep(2500);
   await capture(`${name}-dark`);

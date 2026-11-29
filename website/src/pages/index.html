@@ -1,12 +1,12 @@
 <!-- title: Kertas Office - Free, open-source office suite -->
-<!-- description: Write documents, work with spreadsheets and edit PDFs in one fast desktop app. Free and open source, with no account, no ads and no uploads. -->
+<!-- description: Write documents, work with spreadsheets, make presentations, edit PDFs and convert files in one fast desktop app. Free and open source, with no account, no ads and no uploads. -->
 <!-- path: / -->
 <!-- nav: home -->
 
 <section class="hero wrap" id="top">
-  <a class="pill" href="/changelog#new"><b>New in 1.3</b><span>New Writer, Sheets and PDF editors</span></a>
+  <a class="pill" href="/changelog#new"><b>New in 1.4</b><span>Slides, Convert and faster text recognition</span></a>
   <h1>The office suite that is <span class="grad-text">simply yours.</span></h1>
-  <p class="lead">Write documents, crunch spreadsheets and edit PDFs in one fast desktop app. No subscriptions, no accounts, no ads. Your files stay on your computer.</p>
+  <p class="lead">Write documents, crunch spreadsheets, make presentations and edit PDFs in one fast desktop app. No subscriptions, no accounts, no ads. Your files stay on your computer.</p>
   <div class="cta-row">
     <a class="btn btn-grad btn-lg" href="/download" data-os-cta>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>
@@ -19,7 +19,7 @@
   <div class="shot-stage">
     <div class="shot-glow" aria-hidden="true"></div>
     <figure class="shot" style="margin:0">
-      <img src="/img/home.webp" srcset="/img/home-sm.webp 1000w, /img/home.webp 2000w" sizes="(max-width: 1160px) 100vw, 1120px" width="2000" height="1250" alt="The Kertas Office home screen, with Writer, Sheets and PDF cards and a list of recent files" fetchpriority="high">
+      <img src="/img/home.webp" srcset="/img/home-sm.webp 1000w, /img/home.webp 2000w" sizes="(max-width: 1160px) 100vw, 1120px" width="2000" height="1250" alt="The Kertas Office home screen, with Writer, Sheets, Slides, PDF and Convert cards and a list of recent files" fetchpriority="high">
     </figure>
     <div class="float-card" style="right:-40px; top:150px; width:270px">
       <div class="t"><span class="badge b-p">P</span>Supplier contract.pdf</div>
@@ -63,9 +63,9 @@
 
 <section class="section wrap" id="features">
   <div style="max-width:720px">
-    <div class="eyebrow">Writer · Sheets · PDF</div>
+    <div class="eyebrow">Writer · Sheets · Slides · PDF · Convert</div>
     <h2 class="h2">One workspace for the documents you create, edit and manage every day.</h2>
-    <p class="lead">Word, Excel and PDF files open in tabs side by side. Save in familiar DOCX and XLSX formats, making it easier to exchange files with Microsoft Office users.</p>
+    <p class="lead">Documents, spreadsheets, presentations and PDFs open in tabs side by side. Save in the familiar .docx, .xlsx and .pptx formats, making it easier to exchange files with Microsoft Office users.</p>
   </div>
   <div class="grid-3" style="margin-top:52px">
     <article class="app-card w">
@@ -107,6 +107,28 @@
         <li>Attach files inside a PDF</li>
       </ul>
     </article>
+    <article class="app-card l">
+      <span class="app-icon" style="background:var(--slides)">S</span>
+      <h3>Slides</h3>
+      <p>Presentations with charts, tables and a full-screen slide show. Opens and saves .pptx, and opens .ppt and .odp.</p>
+      <ul class="plus-list">
+        <li>Twelve modern templates with their own fonts</li>
+        <li>Speaker notes and presenter view</li>
+        <li>Transitions and animations</li>
+        <li>Export to PDF, pictures or video</li>
+      </ul>
+    </article>
+    <article class="app-card c">
+      <span class="app-icon" style="background:var(--convert)">C</span>
+      <h3>Convert</h3>
+      <p>Turn many files into the format you need at once, on your own computer. Nothing is uploaded.</p>
+      <ul class="plus-list">
+        <li>Pictures, including HEIC from phones</li>
+        <li>PDF to Word, Excel, pictures or text</li>
+        <li>Merge, split and compress PDFs</li>
+        <li>Documents, spreadsheets, audio and video</li>
+      </ul>
+    </article>
   </div>
 </section>
 
@@ -119,6 +141,8 @@
     <button class="tab" type="button" role="tab" id="t-writer" aria-controls="p-writer" aria-selected="true" style="--c:var(--writer); --cs:#2457c8" data-glow="#2f6fed"><span class="badge">W</span>Writer</button>
     <button class="tab" type="button" role="tab" id="t-sheets" aria-controls="p-sheets" aria-selected="false" tabindex="-1" style="--c:var(--sheets); --cs:#15803d" data-glow="#1f9d55"><span class="badge">S</span>Sheets</button>
     <button class="tab" type="button" role="tab" id="t-pdf" aria-controls="p-pdf" aria-selected="false" tabindex="-1" style="--c:var(--pdf); --cs:#c2352b" data-glow="#e5483d"><span class="badge">P</span>PDF</button>
+    <button class="tab" type="button" role="tab" id="t-slides" aria-controls="p-slides" aria-selected="false" tabindex="-1" style="--c:var(--slides); --cs:#c2410c" data-glow="#ea580c"><span class="badge">S</span>Slides</button>
+    <button class="tab" type="button" role="tab" id="t-convert" aria-controls="p-convert" aria-selected="false" tabindex="-1" style="--c:var(--convert); --cs:#0f766e" data-glow="#0d9488"><span class="badge">C</span>Convert</button>
     <button class="tab" type="button" role="tab" id="t-templates" aria-controls="p-templates" aria-selected="false" tabindex="-1" style="--c:var(--brand); --cs:var(--brand)" data-glow="#7c3aed"><span class="badge">T</span>Templates</button>
   </div>
   <div class="theme-switch" role="group" aria-label="Screenshot theme">
@@ -139,9 +163,17 @@
       <figure class="shot" style="margin:0"><img data-shot="pdf" src="/img/pdf.webp" srcset="/img/pdf-sm.webp 1000w, /img/pdf.webp 2000w" sizes="(max-width: 1160px) 100vw, 1120px" width="2000" height="1250" alt="The PDF editor showing an annual report on its Convert tab: To Word, To Excel, pictures, Recognize text and Compress" loading="lazy"></figure>
       <p class="tour-caption">Fill and sign, edit text, run OCR on scans, rearrange pages and attach files, all on your own computer.</p>
     </div>
+    <div class="tour-panel" role="tabpanel" id="p-slides" aria-labelledby="t-slides" hidden>
+      <figure class="shot" style="margin:0"><img data-shot="slides" src="/img/slides.webp" srcset="/img/slides-sm.webp 1000w, /img/slides.webp 2000w" sizes="(max-width: 1160px) 100vw, 1120px" width="2000" height="1250" alt="Slides editing a pitch deck, with slide thumbnails on the left and the Home ribbon" loading="lazy"></figure>
+      <p class="tour-caption">Presentations with charts, tables, speaker notes and a full-screen slide show, saved as standard .pptx files.</p>
+    </div>
+    <div class="tour-panel" role="tabpanel" id="p-convert" aria-labelledby="t-convert" hidden>
+      <figure class="shot" style="margin:0"><img data-shot="convert" src="/img/convert.webp" srcset="/img/convert-sm.webp 1000w, /img/convert.webp 2000w" sizes="(max-width: 1160px) 100vw, 1120px" width="2000" height="1250" alt="Convert with a PDF, a spreadsheet and a photo waiting to be converted to Word, PDF and PNG" loading="lazy"></figure>
+      <p class="tour-caption">Pictures, PDFs, documents, spreadsheets, audio and video, converted in batches on your own computer.</p>
+    </div>
     <div class="tour-panel" role="tabpanel" id="p-templates" aria-labelledby="t-templates" hidden>
       <figure class="shot" style="margin:0"><img data-shot="templates" src="/img/templates.webp" srcset="/img/templates-sm.webp 1000w, /img/templates.webp 2000w" sizes="(max-width: 1160px) 100vw, 1120px" width="2000" height="1250" alt="The Writer template gallery with a resume, cover letter, business letter, invoice and more" loading="lazy"></figure>
-      <p class="tour-caption">Sixteen ready-made templates, from a resume and invoice to a budget, timesheet and loan calculator.</p>
+      <p class="tour-caption">Twenty-eight ready-made templates, from a resume and invoice to a budget, a pitch deck and a lesson.</p>
     </div>
   </div>
 </section>
@@ -242,7 +274,7 @@
 <section class="section wrap" id="get">
   <div class="center">
     <h2 class="h2">Get Kertas Office</h2>
-    <p class="lead" style="margin-left:auto; margin-right:auto; max-width:560px">Version <span data-release-version>1.3.0</span>. Built automatically from the public source on GitHub.</p>
+    <p class="lead" style="margin-left:auto; margin-right:auto; max-width:560px">Version <span data-release-version>1.4.0</span>. Built automatically from the public source on GitHub.</p>
   </div>
   <div class="grid-3" style="margin-top:44px">
     <div class="platform" data-platform="windows">
@@ -344,7 +376,7 @@
     </details>
     <details>
       <summary>Does it include presentations?</summary>
-      <p>No. Kertas focuses on documents, spreadsheets and PDFs, and aims to do those three very well.</p>
+      <p>Yes. Slides opens and saves PowerPoint .pptx files, opens .ppt and .odp, and comes with twelve templates. It is new in 1.4, so tell us on <a href="https://github.com/kertas-office/kertas-office/issues/new/choose">GitHub</a> what you miss.</p>
     </details>
     <details>
       <summary>Can I use Kertas at work?</summary>
