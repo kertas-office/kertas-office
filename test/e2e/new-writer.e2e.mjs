@@ -10,7 +10,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import JSZip from 'jszip';
 import { _electron } from 'playwright';
-import { ROOT, fixture } from './harness.mjs';
+import { ROOT, fixture, editorTitles, openedEditor } from './harness.mjs';
 
 const require = createRequire(import.meta.url);
 const built = existsSync(path.join(ROOT, 'electron', 'writer2', 'main', 'index.cjs'));
@@ -75,14 +75,10 @@ async function open(name) {
   file = path.join(dir, `${++n}-${name}`);
   await copyFile(fixture(name), file);
   await answerDialogs([file]);
-  const had = new Set(editors());
+  const before = await editorTitles(app);
   await k.locator('#tabs .tab').first().click();
   await k.keyboard.press('Control+o');
-  for (let i = 0; i < 60; i++) {
-    w = editors().find((p) => !had.has(p));
-    if (w) break;
-    await sleep(250);
-  }
+  w = await openedEditor(app, before);
   assert.ok(w, `${name} opened in the new Writer`);
   w.setDefaultTimeout(15000);
   w.errors = [];
@@ -469,13 +465,13 @@ test('Export as PDF from Kertas writes a PDF', opts, async () => {
 
 test('a template and a PDF converted to Word both open in the new Writer', opts, async () => {
   await open('sample.docx');
-  const before = editors().length;
+  let before = await editorTitles(app);
   await k.locator('#tabs .tab').first().click();
   await k.locator('[data-cmd="templates-writer"]').click();
   await sleep(700);
   await k.locator('[data-tpl]').first().click();
-  for (let i = 0; i < 40 && editors().length === before; i++) await sleep(300);
-  assert.equal(editors().length, before + 1, 'the template opened as a new-Writer tab');
+  assert.ok(await openedEditor(app, before, 'kertas-writer://docs/'), 'the template opened as a new-Writer tab');
+  before = await editorTitles(app);
   await answerDialogs([fixture('report.pdf')]);
   await k.locator('#tabs .tab').first().click();
   await k.keyboard.press('Control+o');
@@ -485,9 +481,8 @@ test('a template and a PDF converted to Word both open in the new Writer', opts,
   // the PDF editor's own Convert tab, not the Convert app's card on Home
   if (!(await button.isVisible())) { await k.locator('.rb-tab:visible', { hasText: /^Convert$/ }).first().click(); await sleep(400); }
   await button.click();
-  for (let i = 0; i < 60 && editors().length === before + 1; i++) await sleep(500);
-  assert.equal(editors().length, before + 2, 'the converted document opened as a new-Writer tab');
-  const converted = editors().at(-1);
+  const converted = await openedEditor(app, before, 'kertas-writer://docs/', 30000);
+  assert.ok(converted, 'the converted document opened as a new-Writer tab');
   await converted.waitForSelector('.ProseMirror');
   await sleep(1500);
   assert.ok((await converted.locator('.ProseMirror').first().textContent()).length > 200, 'with the text of the PDF');
@@ -585,4 +580,34 @@ test('a text box holds its own text', opts, async () => {
   await save();
   const x = await xml();
   assert.match(x, /<w:txbxContent>[\s\S]*?Inside the box[\s\S]*?<\/w:txbxContent>/);
+});
+
+test('a Writer page is kept ready: a document and a new blank page open in it, and another one is made', opts, async () => {
+  const idle = async () => {
+    for (let t = 0; t < 15000; t += 250) {
+      for (const p of editors().filter((q) => q.url().startsWith('kertas-writer://docs/'))) if (await p.title() === 'Kertas Writer') return p;
+      await sleep(250);
+    }
+    return null;
+  };
+  await open('sample.docx');
+  const spare = await idle();
+  assert.ok(spare, 'a spare Writer page is waiting');
+  // the next document opens in that very page
+  await open('sample.docx');
+  assert.equal(w, spare, 'the document opened in the page that was ready');
+  assert.ok((await w.locator('.ProseMirror').first().textContent()).length > 20, 'with its text');
+  // and so does a new blank document, once the next spare is ready
+  const next = await idle();
+  assert.ok(next && next !== spare, 'a new spare was made');
+  const before = await editorTitles(app);
+  await k.locator('#tabs .tab').first().click();
+  await k.locator('.app-card.writer [data-cmd="new-doc"]').click();
+  const blank = await openedEditor(app, before, 'kertas-writer://docs/');
+  assert.equal(blank, next, 'the new document opened in the ready page');
+  await blank.waitForSelector('.ProseMirror');
+  await blank.locator('.ProseMirror').first().click();
+  await blank.keyboard.type('Typed in a ready page');
+  await sleep(400);
+  assert.match(await blank.locator('.ProseMirror').first().textContent(), /Typed in a ready page/);
 });

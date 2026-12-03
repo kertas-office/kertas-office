@@ -264,6 +264,28 @@ function attach(win) {
   if (has.slides) host.setSlidesShellWindow(win);
   // a slide show covering the window follows it as it goes full screen and back
   win.on('resize', () => { for (const t of tabs.values()) if (t.bleed) place(t); });
+  // a Writer page loads in the background, so the next document opens without waiting for it;
+  // a little after start, so a file Kertas was opened with does not compete with it
+  setTimeout(makeSpare, 3000);
+}
+
+// One Writer page kept loaded with no document. Opening a document hands it over and loads
+// the file straight away (the page itself takes about a second to start), then a new spare
+// is made a little later.
+let spare = null;
+function makeSpare() {
+  if (spare || !host || !has.writer || !host.useSpareDocsView || !mainWin || mainWin.isDestroyed() || process.env.KERTAS_NO_SPARE) return;
+  const view = host.createDocsView(undefined, { spare: true });
+  spare = view;
+  view.webContents.once('destroyed', () => { if (spare === view) spare = null; });
+  view.webContents.once('render-process-gone', () => { if (spare === view) { spare = null; try { view.webContents.close(); } catch { /* gone */ } } });
+}
+function takeSpare() {
+  const view = spare;
+  if (!view || view.webContents.isDestroyed()) return null;
+  spare = null;
+  setTimeout(makeSpare, 2500);
+  return view;
 }
 const tell = (type, id, more) => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('kertas:new-writer-event', { type, id, ...more }); };
 const tabOf = (wcId) => { for (const [id, t] of tabs) if (t.wcId === wcId) return id; return null; };
@@ -312,7 +334,7 @@ async function openTab(id, { kind = 'writer', filePath = null, result = null, na
       setTimeout(() => fs.promises.unlink(tmp).catch(() => {}), 60000);
     } else view = host.createSlidesView(filePath || undefined);
   }
-  else view = host.createDocsView(filePath || undefined);
+  else view = takeSpare() || host.createDocsView(filePath || undefined);
   const wc = view.webContents;
   const wcId = wc.id;
   windows.add(wcId);
@@ -320,6 +342,8 @@ async function openTab(id, { kind = 'writer', filePath = null, result = null, na
     const bytes = result && results.get(result);
     if (bytes) { results.delete(result); host.queueDocsResultDoc(wcId, { bytes }); }
     else if (!filePath) host.markDocsNewBlank(wcId);
+    // a spare page has been waiting for this: it opens the file, the bytes or a blank page now
+    host.useSpareDocsView?.(wcId, filePath || undefined);
   }
   view.setVisible(false);
   mainWin.contentView.addChildView(view);
