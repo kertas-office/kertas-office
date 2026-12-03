@@ -158,8 +158,10 @@ test('Word to PDF goes through the new Writer, out of sight', { skip: hasWriter 
   await convert('long.docx', 'pdf');
   const doc = await PDFDocument.load(await readFile(path.join(sub, 'long.pdf')));
   assert.ok(doc.getPageCount() > 1, 'the document keeps its pages');
-  // no Writer tab or window was left open
-  assert.equal(app.windows().length, 1);
+  // no Writer tab or window was left open (the one Writer page kept ready, with no document, aside)
+  const left = [];
+  for (const p of app.windows()) if (p !== k && await p.title().catch(() => '') !== 'Kertas Writer') left.push(p.url());
+  assert.deepEqual(left, []);
 });
 
 test('spreadsheets: CSV to Excel, Excel to CSV per sheet, JSON and PDF', async () => {
