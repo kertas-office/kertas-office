@@ -109,6 +109,7 @@ async function openTab(kind, { name, path = null, data = null, html = null, resu
     try {
       if (!result && data && !(path && /\.docx$/i.test(path))) result = await window.kertasNative.newWriter('stash', data);
       const t = await openNativeWriter({ name, path: result ? null : path, result });
+      if (t === REFUSED) return null;
       if (t) return t;
     } catch (e) { console.error(e); }
   }
@@ -121,6 +122,7 @@ async function openTab(kind, { name, path = null, data = null, html = null, resu
       try {
         const token = !onDisk && data ? await window.kertasNative.newWriter('stash', data) : null;
         const t = await openNativeWriter({ kind, name, path: onDisk ? path : null, result: token });
+        if (t === REFUSED) return null;
         if (t) return t;
       } catch (e) { console.error(e); }
     }
@@ -132,6 +134,7 @@ async function openTab(kind, { name, path = null, data = null, html = null, resu
     try {
       const token = !onDisk && data ? await window.kertasNative.newWriter('stash', data) : null;
       const t = await openNativeWriter({ kind, name, path: onDisk ? path : null, result: token });
+      if (t === REFUSED) return null;
       if (t) return t;
     } catch (e) { console.error(e); }
   }
@@ -240,6 +243,9 @@ if (isDesktop && window.kertasNative?.newWriter) {
   }, 1500);
 }
 
+// the editor would not take the file (damaged, or locked in a way it cannot open) and Kertas has
+// already said why: nothing else should try to open it
+const REFUSED = Symbol('refused');
 async function openNativeWriter({ kind = 'writer', name, path = null, result = null, recoverAs = null } = {}) {
   if (path) for (const t of tabs.values()) if (t.path === path) { activate(t.id); return t; }
   const id = `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -269,7 +275,7 @@ async function openNativeWriter({ kind = 'writer', name, path = null, result = n
 
   let ok = false;
   try { ok = await window.kertasNative.newWriter('open', { id, kind, path, result, name, recoverAs }); } catch (e) { console.error(e); }
-  if (!ok) { tabEl.remove(); el.remove(); tabs.delete(id); activate('home'); return null; }
+  if (!ok || ok === 'refused') { tabEl.remove(); el.remove(); tabs.delete(id); activate('home'); return ok === 'refused' ? REFUSED : null; }
   tab.ready = true;
   syncNativeView();
   setTimeout(() => { if (tabs.has(id)) el.innerHTML = ''; }, 1500); // the editor covers the pane by now
@@ -400,6 +406,7 @@ onNative('new-writer', (ev) => {
   else if (ev.type === 'new') newDocument();
   else if (ev.type === 'result') openTab('writer', { result: ev.token });
   else if (ev.type === 'close' && tab) closeTab(tab.id);
+  else if (ev.type === 'gone' && tab) reopenStopped(tab, ev.path);
   else if (ev.type === 'shortcut') { // a Kertas shortcut pressed while the editor had the keyboard
     if (ev.key === 'k') openPalette();
     else { const cmd = shortcutCommand(ev.key, ev.shift); if (cmd) runCommand(cmd); }
@@ -408,6 +415,22 @@ onNative('new-writer', (ev) => {
     activate(ids[(ids.indexOf(activeId) + (ev.type === 'prev-tab' ? -1 : 1) + ids.length) % ids.length]);
   }
 });
+
+// An editor's page process stopped (it ran out of memory, say): the tab is opened again from
+// its file, or closed if it was never saved. One message covers every tab it took down.
+const stopped = [];
+let stoppedTimer = 0;
+async function reopenStopped(tab, path) {
+  await closeTab(tab.id);
+  if (path) await openPath(path);
+  stopped.push(tab.name);
+  clearTimeout(stoppedTimer);
+  stoppedTimer = setTimeout(() => {
+    const names = stopped.splice(0).map((n) => `"${n}"`);
+    const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+    toast(`${list} stopped working unexpectedly. Saved documents were opened again; changes made since the last save are lost.`, true);
+  }, 300);
+}
 
 async function closeTab(id) {
   const tab = tabs.get(id);
@@ -702,7 +725,7 @@ async function makeDefaultApp() {
     manual: { title: 'Make Kertas the default', text: 'Right-click a .docx, .xlsx, .pptx or .pdf file, choose "Open with", pick Kertas Office and tick "Always use this app".' },
     dev: { title: 'Not in a development build', text: 'The installed app registers itself for documents. Try this in a build made with npm run dist.' },
   };
-  if (res.how === 'done') { toast('Kertas now opens your documents, spreadsheets and PDFs'); renderHome(); return; }
+  if (res.how === 'done') { toast('Kertas now opens your documents, spreadsheets, presentations and PDFs'); renderHome(); return; }
   const st = steps[res.how] || steps.manual;
   await formDialog({ title: st.title, description: st.text, fields: [], actions: [{ id: 'ok', label: 'Got it', primary: true }] });
   renderHome();
@@ -1116,11 +1139,16 @@ async function showAbout() {
 
 if (isDesktop) updates('state').then(showUpdate).catch(() => {});
 
-// Warm start: once the app is idle, load the Writer, Sheets and PDF code in the background, so the
-// first document opens as fast as the second (loading and compiling them took most of a second)
+// Warm start: once the app is idle, load the code of the built-in Writer, Sheets and PDF editors in
+// the background, so the first document opens as fast as the second. Only for the ones in use:
+// on desktop documents open in the new editors, and holding 16 MB of unused code costs memory.
 {
   const idle = (fn) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 1500));
-  const queue = ['writer', 'sheets', 'pdf'];
-  const next = () => { const k = queue.shift(); if (!k) return; MODULES[k].loader().catch(() => {}).finally(() => idle(next)); };
-  window.addEventListener('load', () => setTimeout(() => idle(next), 600), { once: true });
+  const warm = async () => {
+    const queue = [];
+    for (const k of ['writer', 'sheets', 'pdf']) if (!(await newEditorOn(k).catch(() => false))) queue.push(k);
+    const next = () => { const k = queue.shift(); if (!k) return; MODULES[k].loader().catch(() => {}).finally(() => idle(next)); };
+    idle(next);
+  };
+  window.addEventListener('load', () => setTimeout(warm, 600), { once: true });
 }

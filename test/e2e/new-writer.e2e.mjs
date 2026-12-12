@@ -611,3 +611,36 @@ test('a Writer page is kept ready: a document and a new blank page open in it, a
   await sleep(400);
   assert.match(await blank.locator('.ProseMirror').first().textContent(), /Typed in a ready page/);
 });
+
+test('closing a document with unsaved changes asks about it by name', opts, async () => {
+  await open('sample.docx');
+  await toEnd();
+  await w.keyboard.type('Not saved yet.');
+  await sleep(2300);
+  await app.evaluate(({ dialog }) => {
+    globalThis.__asked = [];
+    dialog.showMessageBox = async (_w, o) => { o = o || _w; globalThis.__asked.push(o.message); return { response: (o.buttons || []).length - 1 }; }; // Cancel
+  });
+  await k.locator('#tabs .tab .close').first().click();
+  let asked = [];
+  for (let i = 0; i < 20 && !asked.length; i++) { await sleep(250); asked = await app.evaluate(() => globalThis.__asked); }
+  assert.match(asked[0] || '', new RegExp(`save the changes to "${path.basename(file).replace(/\./g, '\\.')}"`));
+  assert.equal((await kertasTabs()).length, 1, 'Cancel keeps it open');
+});
+
+test('a Writer page that stops is opened again from its file, not left blank', opts, async () => {
+  await open('sample.docx');
+  const name = path.basename(file);
+  const before = await editorTitles(app);
+  // documents of one kind share a page process: stopping it stops this one (and the spare page)
+  await app.evaluate(({ webContents }, name) => {
+    const wc = webContents.getAllWebContents().find((c) => c.getURL().startsWith('kertas-writer://docs') && c.getTitle().includes(name));
+    wc.forcefullyCrashRenderer();
+  }, name);
+  w = await openedEditor(app, before);
+  await w.waitForFunction((name) => document.title.includes(name), name, { timeout: 20000 });
+  const tabs = await kertasTabs();
+  assert.equal(tabs.length, 1, 'one tab for the document, the stopped one is gone');
+  assert.match(tabs[0].title, new RegExp(name.replace(/\./g, '\\.')));
+  await k.waitForFunction(() => /stopped working unexpectedly/.test(document.body.textContent), null, { timeout: 5000 });
+});

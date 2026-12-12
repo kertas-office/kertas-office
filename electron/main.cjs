@@ -20,6 +20,13 @@ let forceClose = false; // set when quitting to install an update
 // workers (formula engine, PDF renderer) load the same way they do on the web.
 const DIST = path.join(__dirname, '..', 'dist');
 const writer2 = require('./writer2.cjs');
+const { checkFile } = require('./file-check.cjs');
+
+// Memory: documents of the same kind (every Writer document, say) share one page process instead
+// of one each, which saves about 90 MB for each further document of a kind and leaves typing as
+// fast. The pages are Kertas's own, so nothing is less isolated from the web.
+// KERTAS_NO_MEMSAVE=1 turns it off, for comparing.
+if (!process.env.KERTAS_NO_MEMSAVE) app.commandLine.appendSwitch('process-per-site');
 require('./convert.cjs').register({ getWindow: () => mainWindow, writer2, findSoffice });
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
@@ -204,10 +211,13 @@ function buildMenu() {
       submenu: [
         item('New Document', 'CmdOrCtrl+N', 'new-doc'),
         item('New Spreadsheet', 'CmdOrCtrl+Shift+N', 'new-sheet'),
+        item('New Presentation', null, 'new-slides'),
         item('New Document from Template...', null, 'templates-writer'),
         item('New Spreadsheet from Template...', null, 'templates-sheets'),
+        item('New Presentation from Template...', null, 'templates-slides'),
         { type: 'separator' },
         item('Open...', 'CmdOrCtrl+O', 'open'),
+        item('Convert Files...', null, 'convert-files'),
         item('Save', 'CmdOrCtrl+S', 'save'),
         item('Save As...', 'CmdOrCtrl+Shift+S', 'save-as'),
         item('Export as PDF...', 'CmdOrCtrl+Shift+E', 'export-pdf'),
@@ -416,6 +426,17 @@ async function makeDefaultApp() {
 const NEW_EDITOR_FILES = { writer: /\.docx$/i, sheets: /\.(xlsx|xlsm|csv|xls|ods)$/i, pdf: /\.pdf$/i, slides: /\.(pptx|ppt|odp|otp)$/i };
 // The new Writer (trial): whether this build has it, and opening a document in it.
 // It reads the file itself, so the path gets the same checks as any other open.
+const KIND_NAMES = { docx: 'Word document', docm: 'Word document', dotx: 'Word template', dotm: 'Word template', xlsx: 'spreadsheet', xlsm: 'spreadsheet', xltx: 'spreadsheet template', xltm: 'spreadsheet template', pptx: 'presentation', pptm: 'presentation', potx: 'presentation template', ppsx: 'presentation', odt: 'document', ott: 'document', ods: 'spreadsheet', ots: 'spreadsheet', odp: 'presentation', otp: 'presentation' };
+/** Tells the person why a file did not open, in words they can act on */
+async function explainUnopenable(filePath, { problem, ext }) {
+  const name = path.basename(filePath);
+  const what = KIND_NAMES[ext] || 'document';
+  const text = problem === 'locked'
+    ? { message: `"${name}" is protected with a password`, detail: 'Kertas Slides cannot open password-protected presentations yet. Open it in PowerPoint, remove the password (File > Info > Protect Presentation), save it, then open it here again.' }
+    : { message: `Kertas can't open "${name}"`, detail: `The file looks damaged, or it isn't really a ${what}. It may not have finished downloading or copying. Try getting a fresh copy of it, or ask the person who sent it to send it again.` };
+  await dialog.showMessageBox(mainWindow, { type: 'warning', buttons: ['OK'], defaultId: 0, ...text });
+}
+
 ipcMain.handle('kertas:new-writer', async (_e, op, arg) => {
   if (op === 'state') return {
     available: writer2.available, forced: process.env.KERTAS_NEW_WRITER === '1', off: process.env.KERTAS_NEW_WRITER === '0',
@@ -431,6 +452,13 @@ ipcMain.handle('kertas:new-writer', async (_e, op, arg) => {
     if (filePath != null) {
       assertReadable(filePath);
       if (!NEW_EDITOR_FILES[kind].test(filePath)) return false;
+      // a damaged file, or one the editor cannot unlock, is explained instead of opening as an
+      // empty document under its own name (where Save would overwrite it)
+      const check = checkFile(filePath);
+      if (check && (check.problem === 'damaged' || (check.problem === 'locked' && kind === 'slides'))) {
+        await explainUnopenable(filePath, check);
+        return 'refused';
+      }
       grant(filePath);
       await addRecent(filePath);
     }
