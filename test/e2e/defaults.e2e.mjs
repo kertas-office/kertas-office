@@ -10,7 +10,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { _electron } from 'playwright';
-import { ROOT, fixture } from './harness.mjs';
+import { ROOT, fixture, editorTitles, openedEditor } from './harness.mjs';
 
 const require = createRequire(import.meta.url);
 const built = existsSync(path.join(ROOT, 'electron', 'writer2', 'pdf', 'renderer', 'index.html'));
@@ -60,10 +60,10 @@ async function waitFor(fn, ms = 20000) { for (let t = 0; t < ms; t += 250) { if 
 
 test('without any setting, Word documents, workbooks and PDFs open in the new editors', opts, async () => {
   for (const [name, kind] of [['sample.docx', 'docs'], ['sample.xlsx', 'sheets'], ['sample.pdf', 'pdf']]) {
-    const had = editors(kind).length;
+    const before = await editorTitles(app, `kertas-writer://${kind}/`);
     await dialogs([await copy(name)], 'unused');
     await command('Open...');
-    assert.ok(await waitFor(async () => editors(kind).length > had), `${name} opened in the new editor`);
+    assert.ok(await openedEditor(app, before, `kertas-writer://${kind}/`), `${name} opened in the new editor`);
   }
 });
 

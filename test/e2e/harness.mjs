@@ -102,3 +102,27 @@ export async function ribbon(page, tabLabel, id) {
 }
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Kertas keeps one Writer page loaded ahead of time (titled "Kertas Writer" until it is given a
+// document), so a document can open in a page that already existed. The opened editor is the
+// page whose title changed, or a new page, other than an idle spare.
+const SPARE_TITLE = 'Kertas Writer';
+const titleOf = (p) => p.title().catch(() => '');
+
+/** Titles of the editor pages whose address starts with prefix, taken before an open */
+export async function editorTitles(app, prefix = 'kertas-writer://') {
+  const pages = app.context().pages().filter((p) => p.url().startsWith(prefix));
+  return new Map(await Promise.all(pages.map(async (p) => [p, await titleOf(p)])));
+}
+
+/** The editor page a document just opened in (see editorTitles), or null after ms */
+export async function openedEditor(app, before, prefix = 'kertas-writer://', ms = 20000) {
+  for (let t = 0; t < ms; t += 200) {
+    for (const p of app.context().pages().filter((q) => q.url().startsWith(prefix))) {
+      const title = await titleOf(p);
+      if (title && title !== SPARE_TITLE && (!before.has(p) || before.get(p) !== title)) return p;
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return null;
+}

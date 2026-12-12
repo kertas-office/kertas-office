@@ -4,14 +4,14 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync } from 'node:fs';
-import { mkdtemp, copyFile, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, copyFile, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import ExcelJS from 'exceljs';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { _electron } from 'playwright';
-import { ROOT, fixture } from './harness.mjs';
+import { ROOT, fixture, editorTitles, openedEditor } from './harness.mjs';
 
 const require = createRequire(import.meta.url);
 const W2 = path.join(ROOT, 'electron', 'writer2');
@@ -246,12 +246,11 @@ test('rotating a page and pressing Ctrl+S saves the rotation into the file', pdf
 test('PDF to Word from the Convert menu opens the result as a document, and PDF to Excel as a workbook', pdfOpts, async () => {
   await open('report.pdf', 'pdf');
   await pdfTab('Home');
-  const docsBefore = editors('docs').length;
+  const docsBefore = await editorTitles(app, 'kertas-writer://docs/');
   await w.getByText('PDF Converter', { exact: true }).click();
   await w.getByText('PDF to Word', { exact: true }).click();
-  for (let i = 0; i < 160 && editors('docs').length === docsBefore; i++) await sleep(250);
-  assert.equal(editors('docs').length, docsBefore + 1, 'a Writer tab opened with the converted document');
-  const doc = editors('docs').at(-1);
+  const doc = await openedEditor(app, docsBefore, 'kertas-writer://docs/', 40000);
+  assert.ok(doc, 'a Writer tab opened with the converted document');
   await doc.waitForSelector('.ProseMirror');
   assert.ok((await doc.locator('.ProseMirror').innerText()).trim().length > 20, 'it has the text of the PDF');
 
@@ -408,11 +407,11 @@ test('a scanned PDF converts to Word with its recognised text', pdfOpts, async (
   for (let i = 0; i < 240 && (await w.locator('.pdf-ocr-layer span').count()) < 5; i++) await sleep(500);
   await sleep(1500);
   await pdfTab('Home');
-  const docsBefore = editors('docs').length;
+  const docsBefore = await editorTitles(app, 'kertas-writer://docs/');
   await w.getByText('PDF Converter', { exact: true }).click();
   await w.getByText('PDF to Word', { exact: true }).click();
-  for (let i = 0; i < 240 && editors('docs').length === docsBefore; i++) await sleep(250);
-  const doc = editors('docs').at(-1);
+  const doc = await openedEditor(app, docsBefore, 'kertas-writer://docs/', 60000);
+  assert.ok(doc, 'a Writer tab opened with the converted document');
   await doc.waitForSelector('.ProseMirror');
   await sleep(1500);
   const text = (await doc.locator('.ProseMirror').innerText()).replace(/\s+/g, ' ').trim();
@@ -452,7 +451,7 @@ async function itemsPdf() {
   square([100, 600, 250, 700], '1 0 0');
   square([180, 560, 330, 660], '0 0 1');
   const out = path.join(dir, `${++n}-items.pdf`);
-  const { writeFile } = await import('node:fs/promises');
+
   await writeFile(out, await doc.save());
   return { out, PDFName };
 }
@@ -638,10 +637,9 @@ test('the Convert tab has To Word, To Excel, pictures, Recognize text and Compre
   await pdfTab('Convert');
   for (const label of ['To Word', 'To Excel', 'PNG images', 'JPG images', 'Recognize text', 'Compress'])
     assert.ok(await w.getByText(label, { exact: true }).isVisible(), `${label} is on the Convert tab`);
-  const docsBefore = editors('docs').length;
+  const docsBefore = await editorTitles(app, 'kertas-writer://docs/');
   await w.getByText('To Word', { exact: true }).click();
-  for (let i = 0; i < 160 && editors('docs').length === docsBefore; i++) await sleep(250);
-  assert.equal(editors('docs').length, docsBefore + 1, 'a Writer tab opened with the converted document');
+  assert.ok(await openedEditor(app, docsBefore, 'kertas-writer://docs/', 40000), 'a Writer tab opened with the converted document');
 });
 
 test('Recognize text reads pages that already have text when asked to, and says so when there are no scanned pages', pdfOpts, async () => {
@@ -694,4 +692,48 @@ test('Select mode: Duplicate puts a copy a little lower and to the right, and le
   assert.deepEqual(rectOf(list[0], PDFName), [100, 600, 250, 700], 'the original stays');
   assert.deepEqual(rectOf(list[2], PDFName), [112, 588, 262, 688], 'the copy is 12 points right and down');
   assert.deepEqual(w.errors, []);
+});
+
+test('a damaged file, or a presentation locked with a password, is explained instead of opening empty under its name', pdfOpts, async () => {
+  while (await k.locator('#tabs .tab .close').count()) { await answerDialogs(); await k.locator('#tabs .tab .close').first().click(); await sleep(700); }
+  const sample = await readFile(fixture('sample.docx'));
+  const cases = [
+    ['cut-short.docx', sample.subarray(0, 3000), /can't open "cut-short\.docx"[\s\S]*damaged[\s\S]*Word document/],
+    ['not-a-workbook.xlsx', Buffer.from('this is not a spreadsheet'), /can't open "not-a-workbook\.xlsx"[\s\S]*spreadsheet/],
+    ['cut-short.pptx', (await readFile(fixture('sample.pptx'))).subarray(0, 4000), /can't open "cut-short\.pptx"[\s\S]*presentation/],
+    ['locked.pptx', await readFile(fixture('locked.pptx')), /"locked\.pptx" is protected with a password[\s\S]*PowerPoint/],
+  ];
+  for (const [name, bytes, said] of cases) {
+    const f = path.join(dir, name);
+    await writeFile(f, bytes);
+    await app.evaluate(({ dialog }, f) => {
+      globalThis.__said = [];
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] });
+      dialog.showMessageBox = async (_w, o) => { o = o || _w; globalThis.__said.push(`${o.message}\n${o.detail}`); return { response: 0 }; };
+    }, f);
+    await k.locator('#tabs .tab').first().click();
+    await k.keyboard.press('Control+o');
+    let msgs = [];
+    for (let i = 0; i < 40 && !msgs.length; i++) { await sleep(250); msgs = await app.evaluate(() => globalThis.__said); }
+    assert.match(msgs.join('\n'), said, name);
+    await sleep(1500);
+    assert.deepEqual(await k.locator('#tabs .tab .title').allInnerTexts(), ['Home'], `${name} did not open as a tab`);
+  }
+});
+
+test('closing an edited workbook asks about it by name', sheetsOpts, async () => {
+  await open('sample.xlsx', 'sheets');
+  await goTo('G3');
+  await w.keyboard.type('Not saved');
+  await w.keyboard.press('Enter');
+  await sleep(2200);
+  await app.evaluate(({ dialog }) => {
+    globalThis.__asked = [];
+    dialog.showMessageBox = async (_w, o) => { o = o || _w; globalThis.__asked.push(o.message); return { response: (o.buttons || []).length - 1 }; }; // Cancel
+  });
+  await k.locator('#tabs .tab .close').last().click();
+  let asked = [];
+  for (let i = 0; i < 20 && !asked.length; i++) { await sleep(250); asked = await app.evaluate(() => globalThis.__asked); }
+  assert.match(asked[0] || '', new RegExp(`save the changes to "${path.basename(file).replace(/\./g, '\\.')}"`));
+  assert.ok((await tabTitles()).includes(path.basename(file)), 'Cancel keeps it open');
 });
