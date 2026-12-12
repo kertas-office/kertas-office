@@ -109,6 +109,7 @@ async function openTab(kind, { name, path = null, data = null, html = null, resu
     try {
       if (!result && data && !(path && /\.docx$/i.test(path))) result = await window.kertasNative.newWriter('stash', data);
       const t = await openNativeWriter({ name, path: result ? null : path, result });
+      if (t === REFUSED) return null;
       if (t) return t;
     } catch (e) { console.error(e); }
   }
@@ -121,6 +122,7 @@ async function openTab(kind, { name, path = null, data = null, html = null, resu
       try {
         const token = !onDisk && data ? await window.kertasNative.newWriter('stash', data) : null;
         const t = await openNativeWriter({ kind, name, path: onDisk ? path : null, result: token });
+        if (t === REFUSED) return null;
         if (t) return t;
       } catch (e) { console.error(e); }
     }
@@ -132,6 +134,7 @@ async function openTab(kind, { name, path = null, data = null, html = null, resu
     try {
       const token = !onDisk && data ? await window.kertasNative.newWriter('stash', data) : null;
       const t = await openNativeWriter({ kind, name, path: onDisk ? path : null, result: token });
+      if (t === REFUSED) return null;
       if (t) return t;
     } catch (e) { console.error(e); }
   }
@@ -240,6 +243,9 @@ if (isDesktop && window.kertasNative?.newWriter) {
   }, 1500);
 }
 
+// the editor would not take the file (damaged, or locked in a way it cannot open) and Kertas has
+// already said why: nothing else should try to open it
+const REFUSED = Symbol('refused');
 async function openNativeWriter({ kind = 'writer', name, path = null, result = null, recoverAs = null } = {}) {
   if (path) for (const t of tabs.values()) if (t.path === path) { activate(t.id); return t; }
   const id = `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -269,7 +275,7 @@ async function openNativeWriter({ kind = 'writer', name, path = null, result = n
 
   let ok = false;
   try { ok = await window.kertasNative.newWriter('open', { id, kind, path, result, name, recoverAs }); } catch (e) { console.error(e); }
-  if (!ok) { tabEl.remove(); el.remove(); tabs.delete(id); activate('home'); return null; }
+  if (!ok || ok === 'refused') { tabEl.remove(); el.remove(); tabs.delete(id); activate('home'); return ok === 'refused' ? REFUSED : null; }
   tab.ready = true;
   syncNativeView();
   setTimeout(() => { if (tabs.has(id)) el.innerHTML = ''; }, 1500); // the editor covers the pane by now
@@ -702,7 +708,7 @@ async function makeDefaultApp() {
     manual: { title: 'Make Kertas the default', text: 'Right-click a .docx, .xlsx, .pptx or .pdf file, choose "Open with", pick Kertas Office and tick "Always use this app".' },
     dev: { title: 'Not in a development build', text: 'The installed app registers itself for documents. Try this in a build made with npm run dist.' },
   };
-  if (res.how === 'done') { toast('Kertas now opens your documents, spreadsheets and PDFs'); renderHome(); return; }
+  if (res.how === 'done') { toast('Kertas now opens your documents, spreadsheets, presentations and PDFs'); renderHome(); return; }
   const st = steps[res.how] || steps.manual;
   await formDialog({ title: st.title, description: st.text, fields: [], actions: [{ id: 'ok', label: 'Got it', primary: true }] });
   renderHome();

@@ -20,6 +20,7 @@ let forceClose = false; // set when quitting to install an update
 // workers (formula engine, PDF renderer) load the same way they do on the web.
 const DIST = path.join(__dirname, '..', 'dist');
 const writer2 = require('./writer2.cjs');
+const { checkFile } = require('./file-check.cjs');
 require('./convert.cjs').register({ getWindow: () => mainWindow, writer2, findSoffice });
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
@@ -416,6 +417,17 @@ async function makeDefaultApp() {
 const NEW_EDITOR_FILES = { writer: /\.docx$/i, sheets: /\.(xlsx|xlsm|csv|xls|ods)$/i, pdf: /\.pdf$/i, slides: /\.(pptx|ppt|odp|otp)$/i };
 // The new Writer (trial): whether this build has it, and opening a document in it.
 // It reads the file itself, so the path gets the same checks as any other open.
+const KIND_NAMES = { docx: 'Word document', docm: 'Word document', dotx: 'Word template', dotm: 'Word template', xlsx: 'spreadsheet', xlsm: 'spreadsheet', xltx: 'spreadsheet template', xltm: 'spreadsheet template', pptx: 'presentation', pptm: 'presentation', potx: 'presentation template', ppsx: 'presentation', odt: 'document', ott: 'document', ods: 'spreadsheet', ots: 'spreadsheet', odp: 'presentation', otp: 'presentation' };
+/** Tells the person why a file did not open, in words they can act on */
+async function explainUnopenable(filePath, { problem, ext }) {
+  const name = path.basename(filePath);
+  const what = KIND_NAMES[ext] || 'document';
+  const text = problem === 'locked'
+    ? { message: `"${name}" is protected with a password`, detail: 'Kertas Slides cannot open password-protected presentations yet. Open it in PowerPoint, remove the password (File > Info > Protect Presentation), save it, then open it here again.' }
+    : { message: `Kertas can't open "${name}"`, detail: `The file looks damaged, or it isn't really a ${what}. It may not have finished downloading or copying. Try getting a fresh copy of it, or ask the person who sent it to send it again.` };
+  await dialog.showMessageBox(mainWindow, { type: 'warning', buttons: ['OK'], defaultId: 0, ...text });
+}
+
 ipcMain.handle('kertas:new-writer', async (_e, op, arg) => {
   if (op === 'state') return {
     available: writer2.available, forced: process.env.KERTAS_NEW_WRITER === '1', off: process.env.KERTAS_NEW_WRITER === '0',
@@ -431,6 +443,13 @@ ipcMain.handle('kertas:new-writer', async (_e, op, arg) => {
     if (filePath != null) {
       assertReadable(filePath);
       if (!NEW_EDITOR_FILES[kind].test(filePath)) return false;
+      // a damaged file, or one the editor cannot unlock, is explained instead of opening as an
+      // empty document under its own name (where Save would overwrite it)
+      const check = checkFile(filePath);
+      if (check && (check.problem === 'damaged' || (check.problem === 'locked' && kind === 'slides'))) {
+        await explainUnopenable(filePath, check);
+        return 'refused';
+      }
       grant(filePath);
       await addRecent(filePath);
     }
