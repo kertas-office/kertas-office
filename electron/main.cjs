@@ -21,6 +21,12 @@ let forceClose = false; // set when quitting to install an update
 const DIST = path.join(__dirname, '..', 'dist');
 const writer2 = require('./writer2.cjs');
 const { checkFile } = require('./file-check.cjs');
+
+// Memory: documents of the same kind (every Writer document, say) share one page process instead
+// of one each, which saves about 90 MB for each further document of a kind and leaves typing as
+// fast. The pages are Kertas's own, so nothing is less isolated from the web.
+// KERTAS_NO_MEMSAVE=1 turns it off, for comparing.
+if (!process.env.KERTAS_NO_MEMSAVE) app.commandLine.appendSwitch('process-per-site');
 require('./convert.cjs').register({ getWindow: () => mainWindow, writer2, findSoffice });
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },

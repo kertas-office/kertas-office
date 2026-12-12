@@ -627,3 +627,20 @@ test('closing a document with unsaved changes asks about it by name', opts, asyn
   assert.match(asked[0] || '', new RegExp(`save the changes to "${path.basename(file).replace(/\./g, '\\.')}"`));
   assert.equal((await kertasTabs()).length, 1, 'Cancel keeps it open');
 });
+
+test('a Writer page that stops is opened again from its file, not left blank', opts, async () => {
+  await open('sample.docx');
+  const name = path.basename(file);
+  const before = await editorTitles(app);
+  // documents of one kind share a page process: stopping it stops this one (and the spare page)
+  await app.evaluate(({ webContents }, name) => {
+    const wc = webContents.getAllWebContents().find((c) => c.getURL().startsWith('kertas-writer://docs') && c.getTitle().includes(name));
+    wc.forcefullyCrashRenderer();
+  }, name);
+  w = await openedEditor(app, before);
+  await w.waitForFunction((name) => document.title.includes(name), name, { timeout: 20000 });
+  const tabs = await kertasTabs();
+  assert.equal(tabs.length, 1, 'one tab for the document, the stopped one is gone');
+  assert.match(tabs[0].title, new RegExp(name.replace(/\./g, '\\.')));
+  await k.waitForFunction(() => /stopped working unexpectedly/.test(document.body.textContent), null, { timeout: 5000 });
+});

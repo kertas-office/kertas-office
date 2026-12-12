@@ -278,7 +278,7 @@ function makeSpare() {
   const view = host.createDocsView(undefined, { spare: true });
   spare = view;
   view.webContents.once('destroyed', () => { if (spare === view) spare = null; });
-  view.webContents.once('render-process-gone', () => { if (spare === view) { spare = null; try { view.webContents.close(); } catch { /* gone */ } } });
+  view.webContents.once('render-process-gone', () => { if (spare === view) { spare = null; try { view.webContents.close(); } catch { /* gone */ } setTimeout(makeSpare, 2500); } });
 }
 function takeSpare() {
   const view = spare;
@@ -289,7 +289,7 @@ function takeSpare() {
 }
 const tell = (type, id, more) => {
   // the editors name the document when they ask about unsaved changes
-  if (type === 'path' && more?.path) { const t = tabs.get(id); if (t) host?.setDocumentName?.(t.wcId, path.basename(more.path)); }
+  if (type === 'path' && more?.path) { const t = tabs.get(id); if (t) { t.path = more.path; host?.setDocumentName?.(t.wcId, path.basename(more.path)); } }
   if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('kertas:new-writer-event', { type, id, ...more });
 };
 const tabOf = (wcId) => { for (const [id, t] of tabs) if (t.wcId === wcId) return id; return null; };
@@ -365,6 +365,14 @@ async function openTab(id, { kind = 'writer', filePath = null, result = null, na
     if (key === 'w') { e.preventDefault(); tell('close', id, {}); }
     else if ('sopk'.includes(key) && key.length === 1 || (input.shift && (key === 'e' || key === 'n'))) { e.preventDefault(); tell('shortcut', id, { key, shift: !!input.shift }); }
   });
+  // Documents of one kind share a page process, so if it stops, every one of them has stopped:
+  // each tab is closed and opened again from its file rather than left blank
+  wc.on('render-process-gone', (_e, details) => {
+    const t = tabs.get(id);
+    if (!t || t.gone || details.reason === 'clean-exit') return;
+    t.gone = true;
+    tell('gone', id, { path: t.path || null });
+  });
   wc.once('destroyed', () => { windows.delete(wcId); tabs.delete(id); });
   return true;
 }
@@ -417,6 +425,12 @@ async function isDirty(id) {
 async function closeTab(id) {
   const t = tabs.get(id);
   if (!t) return true;
+  if (t.gone) { // nothing left to ask
+    tabs.delete(id);
+    try { mainWin.contentView.removeChildView(t.view); } catch { /* window already gone */ }
+    try { t.view.webContents.close({ waitForBeforeUnload: false }); } catch { /* already closed */ }
+    return true;
+  }
   const ask = t.kind === 'sheets' ? host.requestSheetsClose : t.kind === 'pdf' ? host.requestPdfClose : t.kind === 'slides' ? host.requestSlidesClose : host.requestDocsClose;
   if (!(await ask(t.view.webContents, mainWin))) return false;
   tabs.delete(id);

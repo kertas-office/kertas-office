@@ -406,6 +406,7 @@ onNative('new-writer', (ev) => {
   else if (ev.type === 'new') newDocument();
   else if (ev.type === 'result') openTab('writer', { result: ev.token });
   else if (ev.type === 'close' && tab) closeTab(tab.id);
+  else if (ev.type === 'gone' && tab) reopenStopped(tab, ev.path);
   else if (ev.type === 'shortcut') { // a Kertas shortcut pressed while the editor had the keyboard
     if (ev.key === 'k') openPalette();
     else { const cmd = shortcutCommand(ev.key, ev.shift); if (cmd) runCommand(cmd); }
@@ -414,6 +415,22 @@ onNative('new-writer', (ev) => {
     activate(ids[(ids.indexOf(activeId) + (ev.type === 'prev-tab' ? -1 : 1) + ids.length) % ids.length]);
   }
 });
+
+// An editor's page process stopped (it ran out of memory, say): the tab is opened again from
+// its file, or closed if it was never saved. One message covers every tab it took down.
+const stopped = [];
+let stoppedTimer = 0;
+async function reopenStopped(tab, path) {
+  await closeTab(tab.id);
+  if (path) await openPath(path);
+  stopped.push(tab.name);
+  clearTimeout(stoppedTimer);
+  stoppedTimer = setTimeout(() => {
+    const names = stopped.splice(0).map((n) => `"${n}"`);
+    const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+    toast(`${list} stopped working unexpectedly. Saved documents were opened again; changes made since the last save are lost.`, true);
+  }, 300);
+}
 
 async function closeTab(id) {
   const tab = tabs.get(id);
@@ -1122,11 +1139,16 @@ async function showAbout() {
 
 if (isDesktop) updates('state').then(showUpdate).catch(() => {});
 
-// Warm start: once the app is idle, load the Writer, Sheets and PDF code in the background, so the
-// first document opens as fast as the second (loading and compiling them took most of a second)
+// Warm start: once the app is idle, load the code of the built-in Writer, Sheets and PDF editors in
+// the background, so the first document opens as fast as the second. Only for the ones in use:
+// on desktop documents open in the new editors, and holding 16 MB of unused code costs memory.
 {
   const idle = (fn) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 1500));
-  const queue = ['writer', 'sheets', 'pdf'];
-  const next = () => { const k = queue.shift(); if (!k) return; MODULES[k].loader().catch(() => {}).finally(() => idle(next)); };
-  window.addEventListener('load', () => setTimeout(() => idle(next), 600), { once: true });
+  const warm = async () => {
+    const queue = [];
+    for (const k of ['writer', 'sheets', 'pdf']) if (!(await newEditorOn(k).catch(() => false))) queue.push(k);
+    const next = () => { const k = queue.shift(); if (!k) return; MODULES[k].loader().catch(() => {}).finally(() => idle(next)); };
+    idle(next);
+  };
+  window.addEventListener('load', () => setTimeout(warm, 600), { once: true });
 }
