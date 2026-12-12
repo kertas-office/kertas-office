@@ -611,3 +611,19 @@ test('a Writer page is kept ready: a document and a new blank page open in it, a
   await sleep(400);
   assert.match(await blank.locator('.ProseMirror').first().textContent(), /Typed in a ready page/);
 });
+
+test('closing a document with unsaved changes asks about it by name', opts, async () => {
+  await open('sample.docx');
+  await toEnd();
+  await w.keyboard.type('Not saved yet.');
+  await sleep(2300);
+  await app.evaluate(({ dialog }) => {
+    globalThis.__asked = [];
+    dialog.showMessageBox = async (_w, o) => { o = o || _w; globalThis.__asked.push(o.message); return { response: (o.buttons || []).length - 1 }; }; // Cancel
+  });
+  await k.locator('#tabs .tab .close').first().click();
+  let asked = [];
+  for (let i = 0; i < 20 && !asked.length; i++) { await sleep(250); asked = await app.evaluate(() => globalThis.__asked); }
+  assert.match(asked[0] || '', new RegExp(`save the changes to "${path.basename(file).replace(/\./g, '\\.')}"`));
+  assert.equal((await kertasTabs()).length, 1, 'Cancel keeps it open');
+});

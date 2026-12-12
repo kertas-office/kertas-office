@@ -287,7 +287,11 @@ function takeSpare() {
   setTimeout(makeSpare, 2500);
   return view;
 }
-const tell = (type, id, more) => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('kertas:new-writer-event', { type, id, ...more }); };
+const tell = (type, id, more) => {
+  // the editors name the document when they ask about unsaved changes
+  if (type === 'path' && more?.path) { const t = tabs.get(id); if (t) host?.setDocumentName?.(t.wcId, path.basename(more.path)); }
+  if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('kertas:new-writer-event', { type, id, ...more });
+};
 const tabOf = (wcId) => { for (const [id, t] of tabs) if (t.wcId === wcId) return id; return null; };
 const activeTab = () => { for (const [id, t] of tabs) if (t.shown) return id; return null; };
 const keepResult = (bytes) => { const token = `r${++resultSeq}`; results.set(token, Buffer.from(bytes)); return token; };
@@ -348,6 +352,8 @@ async function openTab(id, { kind = 'writer', filePath = null, result = null, na
   view.setVisible(false);
   mainWin.contentView.addChildView(view);
   tabs.set(id, { view, wcId, kind, path: filePath, name, shown: false });
+  host.setDocumentName?.(wcId, name || (filePath ? path.basename(filePath) : null));
+  wc.once('destroyed', () => host.setDocumentName?.(wcId, null));
   if (kind === 'writer') wc.on('page-title-updated', (_e, title) => tell('title', id, { title }));
   // Kertas's own tab keys still work while the editor has the keyboard
   wc.on('before-input-event', (e, input) => {

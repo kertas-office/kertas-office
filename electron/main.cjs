@@ -205,10 +205,13 @@ function buildMenu() {
       submenu: [
         item('New Document', 'CmdOrCtrl+N', 'new-doc'),
         item('New Spreadsheet', 'CmdOrCtrl+Shift+N', 'new-sheet'),
+        item('New Presentation', null, 'new-slides'),
         item('New Document from Template...', null, 'templates-writer'),
         item('New Spreadsheet from Template...', null, 'templates-sheets'),
+        item('New Presentation from Template...', null, 'templates-slides'),
         { type: 'separator' },
         item('Open...', 'CmdOrCtrl+O', 'open'),
+        item('Convert Files...', null, 'convert-files'),
         item('Save', 'CmdOrCtrl+S', 'save'),
         item('Save As...', 'CmdOrCtrl+Shift+S', 'save-as'),
         item('Export as PDF...', 'CmdOrCtrl+Shift+E', 'export-pdf'),

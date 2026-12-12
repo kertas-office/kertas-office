@@ -720,3 +720,20 @@ test('a damaged file, or a presentation locked with a password, is explained ins
     assert.deepEqual(await k.locator('#tabs .tab .title').allInnerTexts(), ['Home'], `${name} did not open as a tab`);
   }
 });
+
+test('closing an edited workbook asks about it by name', sheetsOpts, async () => {
+  await open('sample.xlsx', 'sheets');
+  await goTo('G3');
+  await w.keyboard.type('Not saved');
+  await w.keyboard.press('Enter');
+  await sleep(2200);
+  await app.evaluate(({ dialog }) => {
+    globalThis.__asked = [];
+    dialog.showMessageBox = async (_w, o) => { o = o || _w; globalThis.__asked.push(o.message); return { response: (o.buttons || []).length - 1 }; }; // Cancel
+  });
+  await k.locator('#tabs .tab .close').last().click();
+  let asked = [];
+  for (let i = 0; i < 20 && !asked.length; i++) { await sleep(250); asked = await app.evaluate(() => globalThis.__asked); }
+  assert.match(asked[0] || '', new RegExp(`save the changes to "${path.basename(file).replace(/\./g, '\\.')}"`));
+  assert.ok((await tabTitles()).includes(path.basename(file)), 'Cancel keeps it open');
+});
