@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 import ExcelJS from 'exceljs';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { _electron } from 'playwright';
-import { ROOT, fixture } from './harness.mjs';
+import { ROOT, fixture, editorTitles, openedEditor } from './harness.mjs';
 
 const require = createRequire(import.meta.url);
 const W2 = path.join(ROOT, 'electron', 'writer2');
@@ -246,12 +246,11 @@ test('rotating a page and pressing Ctrl+S saves the rotation into the file', pdf
 test('PDF to Word from the Convert menu opens the result as a document, and PDF to Excel as a workbook', pdfOpts, async () => {
   await open('report.pdf', 'pdf');
   await pdfTab('Home');
-  const docsBefore = editors('docs').length;
+  const docsBefore = await editorTitles(app, 'kertas-writer://docs/');
   await w.getByText('PDF Converter', { exact: true }).click();
   await w.getByText('PDF to Word', { exact: true }).click();
-  for (let i = 0; i < 160 && editors('docs').length === docsBefore; i++) await sleep(250);
-  assert.equal(editors('docs').length, docsBefore + 1, 'a Writer tab opened with the converted document');
-  const doc = editors('docs').at(-1);
+  const doc = await openedEditor(app, docsBefore, 'kertas-writer://docs/', 40000);
+  assert.ok(doc, 'a Writer tab opened with the converted document');
   await doc.waitForSelector('.ProseMirror');
   assert.ok((await doc.locator('.ProseMirror').innerText()).trim().length > 20, 'it has the text of the PDF');
 
@@ -408,11 +407,11 @@ test('a scanned PDF converts to Word with its recognised text', pdfOpts, async (
   for (let i = 0; i < 240 && (await w.locator('.pdf-ocr-layer span').count()) < 5; i++) await sleep(500);
   await sleep(1500);
   await pdfTab('Home');
-  const docsBefore = editors('docs').length;
+  const docsBefore = await editorTitles(app, 'kertas-writer://docs/');
   await w.getByText('PDF Converter', { exact: true }).click();
   await w.getByText('PDF to Word', { exact: true }).click();
-  for (let i = 0; i < 240 && editors('docs').length === docsBefore; i++) await sleep(250);
-  const doc = editors('docs').at(-1);
+  const doc = await openedEditor(app, docsBefore, 'kertas-writer://docs/', 60000);
+  assert.ok(doc, 'a Writer tab opened with the converted document');
   await doc.waitForSelector('.ProseMirror');
   await sleep(1500);
   const text = (await doc.locator('.ProseMirror').innerText()).replace(/\s+/g, ' ').trim();
@@ -638,10 +637,9 @@ test('the Convert tab has To Word, To Excel, pictures, Recognize text and Compre
   await pdfTab('Convert');
   for (const label of ['To Word', 'To Excel', 'PNG images', 'JPG images', 'Recognize text', 'Compress'])
     assert.ok(await w.getByText(label, { exact: true }).isVisible(), `${label} is on the Convert tab`);
-  const docsBefore = editors('docs').length;
+  const docsBefore = await editorTitles(app, 'kertas-writer://docs/');
   await w.getByText('To Word', { exact: true }).click();
-  for (let i = 0; i < 160 && editors('docs').length === docsBefore; i++) await sleep(250);
-  assert.equal(editors('docs').length, docsBefore + 1, 'a Writer tab opened with the converted document');
+  assert.ok(await openedEditor(app, docsBefore, 'kertas-writer://docs/', 40000), 'a Writer tab opened with the converted document');
 });
 
 test('Recognize text reads pages that already have text when asked to, and says so when there are no scanned pages', pdfOpts, async () => {

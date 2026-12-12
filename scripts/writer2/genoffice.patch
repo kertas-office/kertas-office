@@ -65,7 +65,7 @@ index 0000000..f9c4f5b
 +  },
 +})
 diff --git a/apps/docs/src/main/docs-main.ts b/apps/docs/src/main/docs-main.ts
-index 8ce14e6..3da818a 100644
+index 8ce14e6..0346423 100644
 --- a/apps/docs/src/main/docs-main.ts
 +++ b/apps/docs/src/main/docs-main.ts
 @@ -1,3 +1,4 @@
@@ -602,7 +602,18 @@ index 8ce14e6..3da818a 100644
      let driver: ElectronBrowserDriver | null = null
      try {
        const htmlPath = join(workDir, 'chunk.html')
-@@ -9443,10 +9463,7 @@ export function registerDocsIpc(): void {
+@@ -8643,6 +8663,10 @@ export function registerDocsIpc(): void {
+ 
+   ipcMain.handle('docs:consume-pending-open', async (event) => {
+     rendererReady = true
++    // a spare view waits for its document before going on
++    const gate = spareGates.get(event.sender.id)
++    if (gate) await gate.promise
++    if (event.sender.isDestroyed()) return null
+     const made = pendingResultDocs.get(event.sender.id)
+     if (made) {
+       pendingResultDocs.delete(event.sender.id)
+@@ -9443,10 +9467,7 @@ export function registerDocsIpc(): void {
            /* malformed payload: plain img */
          }
        }
@@ -614,7 +625,7 @@ index 8ce14e6..3da818a 100644
        return true
      },
    )
-@@ -9559,9 +9576,20 @@ export function registerDocsIpc(): void {
+@@ -9559,9 +9580,20 @@ export function registerDocsIpc(): void {
          })
          const data = await withInternalLinks(printed, links)
          await atomicWriteFile(filePath, data)
@@ -635,7 +646,7 @@ index 8ce14e6..3da818a 100644
          // path is already authorized, so the renderer can retry chunked to the same target
          return { ok: false, error: String(err), path: filePath }
        }
-@@ -9587,7 +9615,7 @@ export function registerDocsIpc(): void {
+@@ -9587,7 +9619,7 @@ export function registerDocsIpc(): void {
      }
      if (!dir) return null
      const wcId = event.sender.id
@@ -644,7 +655,7 @@ index 8ce14e6..3da818a 100644
      allowPdfWrite(wcId, pdfPath)
      imageExportTemps.set(wcId, (imageExportTemps.get(wcId) ?? new Set()).add(pdfPath))
      imageExportDirs.set(wcId, (imageExportDirs.get(wcId) ?? new Set()).add(dir))
-@@ -9635,7 +9663,7 @@ export function registerDocsIpc(): void {
+@@ -9635,7 +9667,7 @@ export function registerDocsIpc(): void {
  
    // templates live in one folder of their own, where both dialogs start
    const templatesDir = async (): Promise<string> => {
@@ -653,7 +664,7 @@ index 8ce14e6..3da818a 100644
      await mkdir(dir, { recursive: true })
      return dir
    }
-@@ -9981,7 +10009,7 @@ interface DocsShellHooks {
+@@ -9981,7 +10013,7 @@ interface DocsShellHooks {
    detachedWindowCount?(): number
    /** closes the calling tab instead of the whole shell window (Cmd+W / role:'close') */
    closeActiveTab(): void
@@ -662,7 +673,7 @@ index 8ce14e6..3da818a 100644
    openGeneratedPath?(path: string): boolean
    /** the open document's file was renamed or moved: recents, tabs and the views follow it */
    fileMoved?(oldPath: string, newPath: string): void
-@@ -10427,7 +10455,7 @@ export function createDocsWindow(openPath?: string): BrowserWindow {
+@@ -10427,7 +10459,7 @@ export function createDocsWindow(openPath?: string): BrowserWindow {
      height: 900,
      minWidth: 720,
      minHeight: 550,
@@ -671,7 +682,52 @@ index 8ce14e6..3da818a 100644
      // Word-like custom title bar (document name centered, quick-access buttons)
      ...(process.platform === 'darwin'
        ? { titleBarStyle: 'hiddenInset' as const }
-@@ -10760,16 +10788,16 @@ export function startDocsStandalone(): void {
+@@ -10712,7 +10744,22 @@ async function performDocsClose(
+   return requestRendererSave(contents)
+ }
+ 
+-export function createDocsView(openPath?: string): WebContentsView {
++// Spare views (Kertas Office): a Writer page loaded ahead of time with no document; its
++// request for the document waits here until a file, a new blank page or bytes are given to it
++const spareGates = new Map<number, { promise: Promise<void>; release: () => void }>()
++
++/** Hands a spare view its document (none: a new blank page) */
++export function useSpareDocsView(wcId: number, openPath?: string): void {
++  if (openPath) pendingWindowOpens.set(wcId, openPath)
++  const gate = spareGates.get(wcId)
++  if (!gate) return
++  spareGates.delete(wcId)
++  // its page already asked whether to start blank; a page with no document starts blank anyway
++  pendingNewBlankIds.delete(wcId)
++  gate.release()
++}
++
++export function createDocsView(openPath?: string, { spare = false }: { spare?: boolean } = {}): WebContentsView {
+   const view = new WebContentsView({
+     webPreferences: {
+       preload: runtime.preloadPath,
+@@ -10724,6 +10771,11 @@ export function createDocsView(openPath?: string): WebContentsView {
+   })
+ 
+   if (openPath) pendingWindowOpens.set(view.webContents.id, openPath)
++  if (spare) {
++    let release: () => void = () => {}
++    const promise = new Promise<void>((resolve) => (release = resolve))
++    spareGates.set(view.webContents.id, { promise, release })
++  }
+ 
+   view.webContents.setWindowOpenHandler(({ url }) => {
+     const target = safeExternalUrl(url, { allowedProtocols: LINK_PROTOCOLS })
+@@ -10738,6 +10790,8 @@ export function createDocsView(openPath?: string): WebContentsView {
+   const wcId = view.webContents.id
+   view.webContents.once('destroyed', () => {
+     pendingWindowOpens.delete(wcId)
++    spareGates.get(wcId)?.release()
++    spareGates.delete(wcId)
+     dropDocWriter(wcId)
+     closeCheckWaiters.get(wcId)?.({ dirty: false, autoSave: false })
+     closeCheckWaiters.delete(wcId)
+@@ -10760,16 +10814,16 @@ export function startDocsStandalone(): void {
    installContextMenu(app, () => contextMenuLabels(getUiLang()))
    // dev runs must not share the packaged app's userData (recent files, AI settings)
    // or its single-instance lock — otherwise `npm run dev` silently quits whenever
@@ -694,10 +750,10 @@ index 8ce14e6..3da818a 100644
        try {
 diff --git a/apps/docs/src/main/kertas-entry.ts b/apps/docs/src/main/kertas-entry.ts
 new file mode 100644
-index 0000000..dc3e75a
+index 0000000..354987f
 --- /dev/null
 +++ b/apps/docs/src/main/kertas-entry.ts
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,99 @@
 +// Entry used when Kertas Office hosts this editor: the same main-process code,
 +// without starting an app of its own.
 +export {
@@ -710,6 +766,7 @@ index 0000000..dc3e75a
 +  buildDocsMenu,
 +  openExternalDocx,
 +  markDocsNewBlank,
++  useSpareDocsView,
 +} from './docs-main'
 +export { installRendererProtocol } from '@genoffice/electron-utils'
 +export { installContextMenu } from '@genoffice/electron-utils'
@@ -864,10 +921,15 @@ index cb1b92d..1206b0a 100644
   *
   * electron-builder bakes the publish URL into resources/app-update.yml at
 diff --git a/apps/docs/src/renderer/App.tsx b/apps/docs/src/renderer/App.tsx
-index b67bd53..3dc998e 100644
+index b67bd53..d7c2821 100644
 --- a/apps/docs/src/renderer/App.tsx
 +++ b/apps/docs/src/renderer/App.tsx
-@@ -162,6 +162,8 @@ import {
+@@ -1,3 +1,4 @@
++import { warmParseWorker } from './parse-off-thread'
+ import { FloatWatch } from './editor/float-watch'
+ import { attachCommentUndoSync, resetCommentUndoStore } from './editor/comment-undo-sync'
+ import { scriptFontHtml } from './editor/script-fonts'
+@@ -162,6 +163,8 @@ import {
  } from './mail-merge/output'
  import { ZoteroDocumentController } from './zotero/controller'
  import { AiPanel, aiRevisionAuthor } from './ai/AiPanel'
@@ -876,7 +938,7 @@ index b67bd53..3dc998e 100644
  import type { AiCommentsAccess, AiDocExtras, AiHeaderFooterAccess } from './ai/tools'
  import type { AiStyleInfo } from './ai/style-ops'
  import {
-@@ -1364,7 +1366,8 @@ export function App() {
+@@ -1364,7 +1367,8 @@ export function App() {
    }
    const [showMarks, setShowMarks] = useState(false)
    // Word keeps View ▸ Ruler on across documents and launches
@@ -886,7 +948,7 @@ index b67bd53..3dc998e 100644
    const [leftPane, setLeftPane] = useState<LeftPane>(loadLeftPane)
    const showNav = leftPane === 'nav'
    const setShowNav = useCallback((on: boolean) => setLeftPane(on ? 'nav' : null), [])
-@@ -2050,7 +2053,8 @@ export function App() {
+@@ -2050,7 +2054,8 @@ export function App() {
              for (const src of htmlImgSrcs.slice(0, 10)) {
                const ed = editorRef.current
                if (!ed) return
@@ -896,7 +958,7 @@ index b67bd53..3dc998e 100644
                if (fetched) {
                  await insertImageFromDataUrl(
                    ed,
-@@ -2374,7 +2378,9 @@ export function App() {
+@@ -2374,7 +2379,9 @@ export function App() {
  
    useEffect(() => {
      void window.desktop.getRecentFiles().then(setRecent)
@@ -907,7 +969,7 @@ index b67bd53..3dc998e 100644
      loadSettings()
      return window.desktop.onAiSettingsChanged?.(loadSettings)
    }, [])
-@@ -2769,7 +2775,7 @@ export function App() {
+@@ -2769,7 +2776,7 @@ export function App() {
  
    // window title follows the document, so the OS window list and Switch Window show file names
    useEffect(() => {
@@ -916,7 +978,16 @@ index b67bd53..3dc998e 100644
    }, [doc])
  
    useEffect(() => window.desktop.onTeardown?.(() => setTornDown(true)), [])
-@@ -3891,7 +3897,7 @@ export function App() {
+@@ -3097,6 +3104,8 @@ export function App() {
+     // (the AI panel carries the generate-from-prompt flow). StrictMode runs the mount
+     // effect twice but the pending queues can only be consumed once, so the consume
+     // Promise lives in a ref and its result is processed only once.
++    // the parse worker starts while the document is being fetched (Kertas: while a spare page waits)
++    warmParseWorker()
+     bootPendingRef.current ??= Promise.all([
+       window.desktop.consumePendingOpenDocx(),
+       // Still consume the one-shot new-blank flag so it doesn't leak into the next open
+@@ -3891,7 +3900,7 @@ export function App() {
        window.desktop.onZoteroRequest(async (request) => {
          try {
            const activeEditor = editorRef.current
@@ -925,7 +996,7 @@ index b67bd53..3dc998e 100644
            const controller =
              zoteroControllerRef.current ??
              new ZoteroDocumentController(activeEditor, {
-@@ -8311,6 +8317,8 @@ export function App() {
+@@ -8311,6 +8320,8 @@ export function App() {
    }
    // native application menu → renderer commands
    useEffect(() => window.desktop.onMenuCommand(runCommand), [runCommand])
@@ -934,7 +1005,7 @@ index b67bd53..3dc998e 100644
    // the menu's paste-and-match-style arms the plain-paste flag just before its
    // paste event fires, so the editor skips the Markdown lane (see #2856)
    useEffect(() => window.desktop.onPastePlain(armPlainPaste), [])
-@@ -10413,7 +10421,7 @@ export function App() {
+@@ -10413,7 +10424,7 @@ export function App() {
        />
  
        <div className="app-main">
@@ -943,7 +1014,7 @@ index b67bd53..3dc998e 100644
            <div
              className={`ai-dock${showAi ? '' : ' collapsed'}${
                !aiSidebarEnabled && !showAi ? ' ai-dock-off' : ''
-@@ -10545,6 +10553,10 @@ export function App() {
+@@ -10545,6 +10556,10 @@ export function App() {
                      const sec = sections[activeSection]?.settings ?? section
                      ribbonActions.onSection({ ...sec, marginTop: top, marginBottom: bottom })
                    }}
@@ -3723,6 +3794,23 @@ index 3bb7827..d5b9e5a 100644
  import { applyAiPanelPrefs, installScreenTips } from '@genoffice/ui'
  import { connectAppWideMeasurementUnit } from './units'
  import { setAltChunkHtmlConverter } from '@genoffice/docx-engine'
+diff --git a/apps/docs/src/renderer/parse-off-thread.ts b/apps/docs/src/renderer/parse-off-thread.ts
+index 5e75fa3..d7eb65c 100644
+--- a/apps/docs/src/renderer/parse-off-thread.ts
++++ b/apps/docs/src/renderer/parse-off-thread.ts
+@@ -52,6 +52,12 @@ function getWorker(): Worker | null {
+   return worker
+ }
+ 
++/** Starts the parse worker ahead of the first open: loading its 1.5 MB script takes a few
++ *  hundred milliseconds, which then overlaps the page start and the wait for the file */
++export function warmParseWorker(): void {
++  getWorker()
++}
++
+ /** how parses ran, for probes and troubleshooting */
+ export const parseStats = { worker: 0, inline: 0 }
+ 
 diff --git a/apps/docs/src/renderer/styles.css b/apps/docs/src/renderer/styles.css
 index 9a7923c..98d00b6 100644
 --- a/apps/docs/src/renderer/styles.css
